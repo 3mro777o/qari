@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio_background/just_audio_background.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'core/player.dart';
 import 'ui/screens/home_tab.dart';
@@ -9,10 +10,19 @@ import 'ui/screens/radio_tab.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/screens/surahs_tab.dart';
 import 'ui/themes.dart';
+import 'ui/widgets/design_system.dart';
 import 'ui/widgets/player_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
   await JustAudioBackground.init(
     androidNotificationChannelId: 'dev.qari.mobile.audio',
     androidNotificationChannelName: 'Qari Playback',
@@ -58,6 +68,12 @@ class _MainShell extends StatefulWidget {
 class _MainShellState extends State<_MainShell> {
   int _tab = 0;
 
+  void _selectTab(int i) {
+    if (i == _tab) return;
+    HapticFeedback.selectionClick();
+    setState(() => _tab = i);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.ctrl;
@@ -68,13 +84,14 @@ class _MainShellState extends State<_MainShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         ctrl.clearFlash();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(msg),
-              backgroundColor: p.surfaceAlt,
-              duration: const Duration(seconds: 2),
-            ),
-          );
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(msg),
+                duration: const Duration(seconds: 2),
+              ),
+            );
         }
       });
     }
@@ -85,33 +102,48 @@ class _MainShellState extends State<_MainShell> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: p.accent),
-            const SizedBox(height: 14),
-            Text('Loading Qari catalog...', style: TextStyle(color: p.subtext)),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: p.accentSoft,
+                border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+              ),
+              child: Icon(Icons.auto_stories_rounded, color: p.accent, size: 32),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Qari',
+              style: TextStyle(
+                color: p.text,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.2, color: p.accent),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Loading reciters and surahs...',
+              style: TextStyle(color: p.subtext, fontSize: 13),
+            ),
           ],
         ),
       );
     } else if (ctrl.error != null && ctrl.catalog == null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.cloud_off_rounded, color: p.live, size: 44),
-              const SizedBox(height: 12),
-              Text(ctrl.error!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: p.subtext)),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Retry'),
-                onPressed: ctrl.reloadCatalog,
-              ),
-            ],
-          ),
-        ),
+      body = QariEmptyState(
+        icon: Icons.cloud_off_rounded,
+        title: 'Could not reach catalog',
+        message: ctrl.error!,
+        palette: p,
+        actionLabel: 'Try again',
+        onAction: ctrl.reloadCatalog,
       );
     } else {
       body = IndexedStack(
@@ -120,10 +152,12 @@ class _MainShellState extends State<_MainShell> {
           HomeTab(
             ctrl: ctrl,
             palette: p,
+            onSelectTab: _selectTab,
             onOpenSettings: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
-                  builder: (_) => SettingsScreen(ctrl: ctrl)),
+                builder: (_) => SettingsScreen(ctrl: ctrl),
+              ),
             ),
           ),
           QarisTab(ctrl: ctrl, palette: p),
@@ -146,31 +180,44 @@ class _MainShellState extends State<_MainShell> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: p.surface,
+          border: Border(
+            top: BorderSide(color: p.borderSubtle, width: 0.7),
+          ),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: _selectTab,
+          destinations: const [
+            NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded),
-              label: 'Home'),
-          NavigationDestination(
+              label: 'Home',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
-              label: 'Qaris'),
-          NavigationDestination(
+              label: 'Qaris',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book_rounded),
-              label: 'Surahs'),
-          NavigationDestination(
+              label: 'Surahs',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.radio_outlined),
               selectedIcon: Icon(Icons.radio_rounded),
-              label: 'Radio'),
-          NavigationDestination(
+              label: 'Radio',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.library_music_outlined),
               selectedIcon: Icon(Icons.library_music_rounded),
-              label: 'Library'),
-        ],
+              label: 'Library',
+            ),
+          ],
+        ),
       ),
     );
   }

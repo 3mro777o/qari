@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../../core/player.dart';
 import '../themes.dart';
+import '../widgets/design_system.dart';
 
 class QarisTab extends StatefulWidget {
   final QariAppController ctrl;
@@ -33,45 +35,43 @@ class _QarisTabState extends State<QarisTab> {
     return SafeArea(
       child: Column(
         children: [
+          QariPageHeader(
+            title: 'Qaris',
+            subtitle: '${qaris.length} reciters',
+            palette: p,
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+            child: QariSearchField(
               controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Search Qaris (English or العربية)...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _search.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded),
-                        onPressed: () {
-                          _search.clear();
-                          setState(() {});
-                        },
-                      )
-                    : null,
-              ),
+              hintText: 'Search Qaris (English or العربية)...',
+              onChanged: () => setState(() {}),
             ),
           ),
           SizedBox(
             height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               children: [
                 FilterChip(
                   label: Text(st.showAll ? 'All Qaris' : 'Well-known'),
                   selected: st.showAll,
-                  onSelected: (v) =>
-                      ctrl.updateSettings(st.copyWith(showAll: v)),
+                  onSelected: (v) {
+                    HapticFeedback.selectionClick();
+                    ctrl.updateSettings(st.copyWith(showAll: v));
+                  },
                 ),
                 const SizedBox(width: 8),
                 ActionChip(
                   avatar: Icon(Icons.sort_rounded, size: 16, color: p.accent),
-                  label: Text(st.sort == 'name'
-                      ? 'A–Z'
-                      : (st.sort == 'updated' ? 'Updated' : 'Popular')),
+                  label: Text(
+                    st.sort == 'name'
+                        ? 'A–Z'
+                        : (st.sort == 'updated' ? 'Updated' : 'Popular'),
+                  ),
                   onPressed: () {
+                    HapticFeedback.selectionClick();
                     const modes = ['popular', 'name', 'updated'];
                     final next =
                         modes[(modes.indexOf(st.sort) + 1) % modes.length];
@@ -82,69 +82,120 @@ class _QarisTabState extends State<QarisTab> {
                 ActionChip(
                   avatar: Icon(Icons.filter_list_rounded,
                       size: 16, color: p.accent2),
-                  label: Text(st.rewaya == 0
-                      ? 'All riwayat'
-                      : ctrl.riwayahName(Moshaf(
-                          id: 0,
-                          name: '',
-                          rewayaId: st.rewaya,
-                          server: '',
-                          surahTotal: 0,
-                          moshafType: 0,
-                          surahList: '',
-                        ), short: true)),
+                  label: Text(
+                    st.rewaya == 0
+                        ? 'All riwayat'
+                        : ctrl.riwayahName(
+                            Moshaf(
+                              id: 0,
+                              name: '',
+                              rewayaId: st.rewaya,
+                              server: '',
+                              surahTotal: 0,
+                              moshafType: 0,
+                              surahList: '',
+                            ),
+                            short: true,
+                          ),
+                  ),
                   onPressed: () => _pickRiwayah(context),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-              itemCount: qaris.length,
-              itemBuilder: (context, i) {
-                final r = qaris[i];
-                final fav = ctrl.store.favorites.contains(r.id);
-                final mo = ctrl.bestMoshaf(r, rewaya: st.rewaya);
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: p.border),
-                  ),
-                  child: ListTile(
-                    title: Text(r.name,
-                        style: TextStyle(
-                            color: p.text, fontWeight: FontWeight.w600)),
-                    subtitle: Text(
-                      mo != null
-                          ? '${ctrl.moshafLabel(mo, short: true)} · ${mo.surahTotal} surahs'
-                          : '${r.moshaf.length} recordings',
-                      style: TextStyle(color: p.subtext, fontSize: 12),
+            child: qaris.isEmpty
+                ? QariEmptyState(
+                    icon: Icons.person_search_rounded,
+                    title: 'No matching Qaris',
+                    message:
+                        'Try a different spelling or switch to All Qaris above.',
+                    palette: p,
+                    actionLabel: _search.text.isNotEmpty ? 'Clear search' : null,
+                    onAction: _search.text.isNotEmpty
+                        ? () {
+                            _search.clear();
+                            setState(() {});
+                          }
+                        : null,
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 116),
+                    itemCount: qaris.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      thickness: 0.7,
+                      indent: 72,
+                      endIndent: 16,
+                      color: p.borderSubtle,
                     ),
-                    trailing: IconButton(
-                      icon: Icon(
-                        fav ? Icons.star_rounded : Icons.star_border_rounded,
-                        color: fav ? p.favorite : p.muted,
-                      ),
-                      onPressed: () => ctrl.toggleFavoriteQari(r.id),
-                    ),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => QariDetailScreen(
-                          ctrl: ctrl,
-                          palette: p,
-                          reciter: r,
+                    itemBuilder: (context, i) {
+                      final r = qaris[i];
+                      final fav = ctrl.store.favorites.contains(r.id);
+                      final mo = ctrl.bestMoshaf(r, rewaya: st.rewaya);
+                      final active = ctrl.currentTrack?.reciter == r.id;
+
+                      return ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                      ),
-                    ),
+                        tileColor: active ? p.accentSoft : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        leading: QariAvatar(
+                          name: r.name,
+                          palette: p,
+                          highlight: active,
+                        ),
+                        title: Text(
+                          r.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: active ? p.accent : p.text,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                        subtitle: Text(
+                          mo != null
+                              ? '${ctrl.moshafLabel(mo, short: true)} · ${mo.surahTotal} surahs'
+                              : '${r.moshaf.length} recordings',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: p.subtext,
+                            fontSize: 12.5,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        trailing: IconButton(
+                          icon: Icon(
+                            fav ? Icons.star_rounded : Icons.star_border_rounded,
+                            color: fav ? p.favorite : p.muted,
+                            size: 22,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            ctrl.toggleFavoriteQari(r.id);
+                          },
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => QariDetailScreen(
+                              ctrl: ctrl,
+                              palette: p,
+                              reciter: r,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),
@@ -158,26 +209,62 @@ class _QarisTabState extends State<QarisTab> {
       context: context,
       backgroundColor: p.surface,
       builder: (_) => SafeArea(
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: opts.length,
-          itemBuilder: (_, i) {
-            final o = opts[i];
-            final sel = widget.ctrl.store.settings.rewaya == o.id;
-            return ListTile(
-              title: Text(o.name,
-                  style: TextStyle(
-                      color: sel ? p.accent : p.text,
-                      fontWeight: sel ? FontWeight.w700 : FontWeight.w400)),
-              trailing: Text('${o.count}',
-                  style: TextStyle(color: p.muted, fontSize: 12)),
-              onTap: () {
-                widget.ctrl.updateSettings(
-                    widget.ctrl.store.settings.copyWith(rewaya: o.id));
-                Navigator.pop(context);
-              },
-            );
-          },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: p.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Filter by riwayah',
+              style: TextStyle(
+                color: p.text,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: opts.length,
+                itemBuilder: (_, i) {
+                  final o = opts[i];
+                  final sel = widget.ctrl.store.settings.rewaya == o.id;
+                  return ListTile(
+                    title: Text(
+                      o.name,
+                      style: TextStyle(
+                        color: sel ? p.accent : p.text,
+                        fontWeight: sel ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
+                    trailing: Text(
+                      '${o.count}',
+                      style: TextStyle(
+                        color: p.muted,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    onTap: () {
+                      widget.ctrl.updateSettings(
+                        widget.ctrl.store.settings.copyWith(rewaya: o.id),
+                      );
+                      Navigator.pop(context);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -244,18 +331,60 @@ class _QariDetailScreenState extends State<QariDetailScreen> {
                   fav ? Icons.star_rounded : Icons.star_border_rounded,
                   color: fav ? p.favorite : p.subtext,
                 ),
-                onPressed: () => ctrl.toggleFavoriteQari(widget.reciter.id),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  ctrl.toggleFavoriteQari(widget.reciter.id);
+                },
               ),
             ],
           ),
           body: Column(
             children: [
+              // Qari header summary strip
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                child: Row(
+                  children: [
+                    QariAvatar(
+                      name: widget.reciter.name,
+                      palette: p,
+                      size: 48,
+                      highlight: true,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ctrl.moshafLabel(_selectedMoshaf, short: true),
+                            style: TextStyle(
+                              color: p.accent,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${_selectedMoshaf.surahTotal} surahs available',
+                            style: TextStyle(
+                              color: p.subtext,
+                              fontSize: 12.5,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (widget.reciter.moshaf.length > 1)
                 SizedBox(
-                  height: 44,
+                  height: 42,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
                     itemCount: widget.reciter.moshaf.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, i) {
@@ -264,26 +393,33 @@ class _QariDetailScreenState extends State<QariDetailScreen> {
                       return ChoiceChip(
                         label: Text(ctrl.moshafLabel(mo, short: true)),
                         selected: sel,
-                        onSelected: (_) => setState(() => _selectedMoshaf = mo),
+                        onSelected: (_) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedMoshaf = mo);
+                        },
                       );
                     },
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                child: QariSearchField(
                   controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Filter surahs (name, العربية, or number)...',
-                    prefixIcon: Icon(Icons.search_rounded),
-                  ),
+                  hintText: 'Filter surahs (name, العربية, or number)...',
+                  onChanged: () => setState(() {}),
                 ),
               ),
               Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 90),
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
                   itemCount: surahs.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    thickness: 0.7,
+                    indent: 68,
+                    endIndent: 16,
+                    color: p.borderSubtle,
+                  ),
                   itemBuilder: (_, i) {
                     final s = surahs[i];
                     final tr = Track(
@@ -297,82 +433,90 @@ class _QariDetailScreenState extends State<QariDetailScreen> {
                     final isDling = ctrl.downloads.isDownloading(tr);
                     final dlProg = ctrl.downloads.progressOf(tr);
 
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 6),
-                      decoration: BoxDecoration(
-                        color: isPlaying ? p.surfaceAlt : p.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: isPlaying ? p.accent : p.border),
+                    return ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: ListTile(
-                        dense: true,
-                        leading: SizedBox(
-                          width: 34,
-                          child: Text(
-                            s.id.toString().padLeft(3, '0'),
-                            style: TextStyle(
-                              color: isPlaying ? p.accent : p.muted,
-                              fontWeight: FontWeight.w700,
+                      tileColor: isPlaying ? p.accentSoft : null,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      leading: SurahNumberBadge(
+                        number: s.id,
+                        palette: p,
+                        active: isPlaying,
+                        size: 38,
+                      ),
+                      title: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              s.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isPlaying ? p.accent : p.text,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14.5,
+                              ),
                             ),
                           ),
-                        ),
-                        title: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: isPlaying ? p.accent : p.text,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          if (ctrl.store.settings.arabic && s.arabic.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              s.arabic,
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(
+                                color: isPlaying ? p.accent : p.accent2,
+                                fontSize: 15,
                               ),
                             ),
-                            if (ctrl.store.settings.arabic && s.arabic.isNotEmpty)
-                              Text(
-                                s.arabic,
-                                textDirection: TextDirection.rtl,
-                                style: TextStyle(color: p.accent2, fontSize: 14),
-                              ),
                           ],
-                        ),
-                        subtitle: Text(
-                          '${s.pagesLabel}${s.pagesLabel.isNotEmpty ? ' · ' : ''}${s.revelation}${frac >= 1 ? ' · ✓' : (frac > 0 ? ' · ${(frac * 100).round()}%' : '')}',
-                          style: TextStyle(color: p.subtext, fontSize: 11),
-                        ),
-                        trailing: isDling
-                            ? SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: CircularProgressIndicator(
-                                  value: (dlProg != null && dlProg >= 0) ? dlProg : null,
-                                  strokeWidth: 2.2,
-                                  color: p.accent,
-                                ),
-                              )
-                            : IconButton(
-                                icon: Icon(
-                                  isDl
-                                      ? Icons.download_done_rounded
-                                      : Icons.download_outlined,
-                                  color: isDl ? p.success : p.muted,
-                                  size: 20,
-                                ),
-                                onPressed: () {
-                                  if (isDl) {
-                                    ctrl.downloads.delete(tr);
-                                  } else {
-                                    ctrl.downloads.download(
-                                      tr,
-                                      _selectedMoshaf.surahUrl(s.id),
-                                    );
-                                  }
-                                },
-                              ),
-                        onTap: () => ctrl.playSurah(tr),
+                        ],
                       ),
+                      subtitle: Text(
+                        '${s.pagesLabel}${s.pagesLabel.isNotEmpty ? ' · ' : ''}${s.revelation}${frac >= 1 ? ' · Heard' : (frac > 0 ? ' · ${(frac * 100).round()}%' : '')}',
+                        style: TextStyle(
+                          color: frac >= 1 ? p.success : p.subtext,
+                          fontSize: 11.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      trailing: isDling
+                          ? SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(
+                                value: (dlProg != null && dlProg >= 0) ? dlProg : null,
+                                strokeWidth: 2.2,
+                                color: p.accent,
+                              ),
+                            )
+                          : IconButton(
+                              icon: Icon(
+                                isDl
+                                    ? Icons.download_done_rounded
+                                    : Icons.download_outlined,
+                                color: isDl ? p.success : p.muted,
+                                size: 20,
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                if (isDl) {
+                                  ctrl.downloads.delete(tr);
+                                } else {
+                                  ctrl.downloads.download(
+                                    tr,
+                                    _selectedMoshaf.surahUrl(s.id),
+                                  );
+                                }
+                              },
+                            ),
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        ctrl.playSurah(tr);
+                      },
                     );
                   },
                 ),

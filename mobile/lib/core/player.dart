@@ -33,7 +33,8 @@ class QariAppController extends ChangeNotifier {
   late final QariApi api;
   late final QariStore store;
   late final DownloadManager downloads;
-  final AudioPlayer player = AudioPlayer();
+  AudioPlayer? _player;
+  AudioPlayer get player => _player ??= AudioPlayer();
 
   Catalog? catalog;
   List<LanguageOption> availableLanguages = const [];
@@ -866,7 +867,7 @@ class QariAppController extends ChangeNotifier {
       s.cancel();
     }
     downloads.removeListener(notifyListeners);
-    player.dispose();
+    _player?.dispose();
     super.dispose();
   }
 }

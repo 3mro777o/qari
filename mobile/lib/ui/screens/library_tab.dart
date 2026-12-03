@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../../core/player.dart';
 import '../themes.dart';
+import '../widgets/design_system.dart';
 
 class LibraryTab extends StatefulWidget {
   final QariAppController ctrl;
@@ -20,28 +22,51 @@ class _LibraryTabState extends State<LibraryTab> {
   @override
   Widget build(BuildContext context) {
     final p = widget.palette;
+    final dlCount = widget.ctrl.downloads.completed.length;
+    final histCount = widget.ctrl.store.history.length;
+    final subtitle = switch (_section) {
+      0 => '$dlCount saved offline',
+      1 => '$histCount recent sessions',
+      _ => '${widget.ctrl.allRecipes.length} random recipes',
+    };
+
     return SafeArea(
       child: Column(
         children: [
+          QariPageHeader(
+            title: 'Library',
+            subtitle: subtitle,
+            palette: p,
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
                     value: 0,
-                    icon: Icon(Icons.download_done_rounded, size: 18),
-                    label: Text('Downloads')),
-                ButtonSegment(
+                    icon: Icon(Icons.download_done_rounded, size: 17),
+                    label: Text('Offline'),
+                  ),
+                  ButtonSegment(
                     value: 1,
-                    icon: Icon(Icons.history_rounded, size: 18),
-                    label: Text('History')),
-                ButtonSegment(
+                    icon: Icon(Icons.history_rounded, size: 17),
+                    label: Text('History'),
+                  ),
+                  ButtonSegment(
                     value: 2,
-                    icon: Icon(Icons.shuffle_rounded, size: 18),
-                    label: Text('Random')),
-              ],
-              selected: {_section},
-              onSelectionChanged: (s) => setState(() => _section = s.first),
+                    icon: Icon(Icons.shuffle_rounded, size: 17),
+                    label: Text('Random'),
+                  ),
+                ],
+                selected: {_section},
+                onSelectionChanged: (s) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _section = s.first);
+                },
+              ),
             ),
           ),
           Expanded(
@@ -66,66 +91,118 @@ class _LibraryTabState extends State<LibraryTab> {
       });
 
     if (active.isEmpty && completed.isEmpty) {
-      return Center(
-        child: Text(
-          'No offline downloads yet.\nTap the download icon on any surah.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: p.muted),
-        ),
+      return QariEmptyState(
+        icon: Icons.download_for_offline_outlined,
+        title: 'No offline surahs yet',
+        message: 'Tap the download icon next to any surah to listen without an internet connection.',
+        palette: p,
       );
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
       children: [
-        for (final t in active)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: p.accent),
-            ),
-            child: ListTile(
-              title: Text(
-                '${t.track.surah.toString().padLeft(3, '0')} · ${ctrl.catalog?.surahName(t.track.surah) ?? ''}',
-                style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
-              ),
-              subtitle: LinearProgressIndicator(
-                value: t.progress >= 0 ? t.progress : null,
-                color: p.accent,
-              ),
-              trailing: IconButton(
-                icon: Icon(Icons.close_rounded, color: p.live),
-                onPressed: () => ctrl.downloads.cancel(t.track),
-              ),
-            ),
+        if (active.isNotEmpty) ...[
+          QariSectionHeader(
+            title: 'Downloading',
+            palette: p,
+            count: '${active.length}',
           ),
-        for (final item in completed)
-          Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: p.border),
-            ),
-            child: ListTile(
-              leading: Icon(Icons.offline_pin_rounded, color: p.success),
-              title: Text(
-                '${item.track.surah.toString().padLeft(3, '0')} · ${ctrl.catalog?.surahName(item.track.surah) ?? 'Surah ${item.track.surah}'}',
-                style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                '${ctrl.catalog?.reciter(item.track.reciter)?.name ?? 'Qari #${item.track.reciter}'} · ${(item.bytes / (1024 * 1024)).toStringAsFixed(1)} MB',
-                style: TextStyle(color: p.subtext, fontSize: 12),
-              ),
-              trailing: IconButton(
-                icon: Icon(Icons.delete_outline_rounded, color: p.muted),
-                onPressed: () => ctrl.downloads.delete(item.track),
-              ),
-              onTap: () => ctrl.playSurah(item.track),
-            ),
+          const SizedBox(height: 10),
+          QariSurfaceGroup(
+            palette: p,
+            children: [
+              for (final t in active)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: SurahNumberBadge(
+                    number: t.track.surah,
+                    palette: p,
+                    active: true,
+                    size: 38,
+                  ),
+                  title: Text(
+                    ctrl.catalog?.surahName(t.track.surah) ?? 'Surah ${t.track.surah}',
+                    style: TextStyle(
+                      color: p.text,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: t.progress >= 0 ? t.progress : null,
+                        minHeight: 3,
+                        color: p.accent,
+                        backgroundColor: p.borderSubtle,
+                      ),
+                    ),
+                  ),
+                  trailing: IconButton(
+                    icon: Icon(Icons.close_rounded, color: p.live, size: 20),
+                    onPressed: () => ctrl.downloads.cancel(t.track),
+                  ),
+                ),
+            ],
           ),
+          const SizedBox(height: 20),
+        ],
+        if (completed.isNotEmpty) ...[
+          QariSectionHeader(
+            title: 'Saved surahs',
+            palette: p,
+            count: '${completed.length}',
+          ),
+          const SizedBox(height: 10),
+          QariSurfaceGroup(
+            palette: p,
+            children: [
+              for (final item in completed)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: SurahNumberBadge(
+                    number: item.track.surah,
+                    palette: p,
+                    active: ctrl.currentTrack == item.track,
+                    size: 38,
+                  ),
+                  title: Text(
+                    ctrl.catalog?.surahName(item.track.surah) ??
+                        'Surah ${item.track.surah}',
+                    style: TextStyle(
+                      color: ctrl.currentTrack == item.track ? p.accent : p.text,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${ctrl.catalog?.reciter(item.track.reciter)?.name ?? 'Qari #${item.track.reciter}'} · ${(item.bytes / (1024 * 1024)).toStringAsFixed(1)} MB',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.subtext,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  trailing: IconButton(
+                    icon: Icon(Icons.delete_outline_rounded, color: p.muted, size: 20),
+                    onPressed: () => ctrl.downloads.delete(item.track),
+                  ),
+                  onTap: () => ctrl.playSurah(item.track),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -134,8 +211,11 @@ class _LibraryTabState extends State<LibraryTab> {
     final ctrl = widget.ctrl;
     final items = ctrl.store.history.reversed.toList();
     if (items.isEmpty) {
-      return Center(
-        child: Text('No listening history yet.', style: TextStyle(color: p.muted)),
+      return QariEmptyState(
+        icon: Icons.history_rounded,
+        title: 'No listening history yet',
+        message: 'Recitations and radio streams you play will appear here by day.',
+        palette: p,
       );
     }
 
@@ -154,71 +234,91 @@ class _LibraryTabState extends State<LibraryTab> {
       return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
     }
 
-    String? lastDay;
-    final children = <Widget>[];
+    final grouped = <(String, List<(int, HistoryEntry)>)>[];
     for (var i = 0; i < items.length; i++) {
       final e = items[i];
       final d = dayLabel(e.time);
-      if (d != lastDay) {
-        lastDay = d;
-        children.add(Padding(
-          padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
-          child: Text(d.toUpperCase(),
-              style: TextStyle(
-                  color: p.subtext,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8)),
-        ));
+      if (grouped.isEmpty || grouped.last.$1 != d) {
+        grouped.add((d, [(i, e)]));
+      } else {
+        grouped.last.$2.add((i, e));
       }
-      final title = e.isRadio
-          ? (ctrl.catalog?.radio(e.radio)?.name ?? 'Radio #${e.radio}')
-          : '${e.track.surah.toString().padLeft(3, '0')} · ${ctrl.catalog?.surahName(e.track.surah) ?? ''}';
-      final sub = e.isRadio
-          ? 'Live Radio${e.recipe.isNotEmpty ? ' · ${e.recipe}' : ''}'
-          : '${ctrl.catalog?.reciter(e.track.reciter)?.name ?? ''}${e.recipe.isNotEmpty ? ' · ${e.recipe}' : ''}';
-
-      children.add(Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: p.border),
-        ),
-        child: ListTile(
-          dense: true,
-          leading: Icon(
-            e.isRadio ? Icons.radio_rounded : Icons.history_rounded,
-            color: e.isRadio ? p.live : p.accent2,
-            size: 20,
-          ),
-          title: Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: p.text, fontWeight: FontWeight.w600)),
-          subtitle: Text(sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: p.subtext, fontSize: 12)),
-          trailing: IconButton(
-            icon: Icon(Icons.close_rounded, color: p.muted, size: 18),
-            onPressed: () => ctrl.deleteHistoryAt(i),
-          ),
-          onTap: () {
-            if (e.isRadio) {
-              final st = ctrl.catalog?.radio(e.radio);
-              if (st != null) ctrl.playRadio(st);
-            } else {
-              ctrl.playSurah(e.track);
-            }
-          },
-        ),
-      ));
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-      children: children,
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
+      children: [
+        for (final group in grouped) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 10),
+            child: QariSectionHeader(
+              title: group.$1,
+              palette: p,
+              count: '${group.$2.length}',
+            ),
+          ),
+          QariSurfaceGroup(
+            palette: p,
+            margin: const EdgeInsets.only(bottom: 12),
+            children: [
+              for (final pair in group.$2) _historyRow(p, pair.$1, pair.$2),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _historyRow(QariPalette p, int index, HistoryEntry e) {
+    final ctrl = widget.ctrl;
+    final title = e.isRadio
+        ? (ctrl.catalog?.radio(e.radio)?.name ?? 'Radio #${e.radio}')
+        : (ctrl.catalog?.surahName(e.track.surah) ?? 'Surah ${e.track.surah}');
+    final sub = e.isRadio
+        ? 'Live radio${e.recipe.isNotEmpty ? ' · ${e.recipe}' : ''}'
+        : '${ctrl.catalog?.reciter(e.track.reciter)?.name ?? ''}${e.recipe.isNotEmpty ? ' · ${e.recipe}' : ''}';
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      leading: e.isRadio
+          ? Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: p.live.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(Icons.radio_rounded, color: p.live, size: 18),
+            )
+          : SurahNumberBadge(
+              number: e.track.surah,
+              palette: p,
+              size: 36,
+            ),
+      title: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: p.text, fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+      subtitle: Text(
+        sub,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: p.subtext, fontSize: 12),
+      ),
+      trailing: IconButton(
+        icon: Icon(Icons.close_rounded, color: p.muted, size: 18),
+        onPressed: () => ctrl.deleteHistoryAt(index),
+      ),
+      onTap: () {
+        if (e.isRadio) {
+          final st = ctrl.catalog?.radio(e.radio);
+          if (st != null) ctrl.playRadio(st);
+        } else {
+          ctrl.playSurah(e.track);
+        }
+      },
     );
   }
 
@@ -228,47 +328,70 @@ class _LibraryTabState extends State<LibraryTab> {
     final builtinCount = builtinRecipes.length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
       children: [
-        OutlinedButton.icon(
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('New Custom Recipe'),
-          onPressed: () => _newRecipeSheet(context, p),
-        ),
-        const SizedBox(height: 10),
-        for (var i = 0; i < all.length; i++)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: ctrl.activeRecipe?.name == all[i].name
-                  ? p.surfaceAlt
-                  : p.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: ctrl.activeRecipe?.name == all[i].name
-                      ? p.accent
-                      : p.border),
-            ),
-            child: ListTile(
-              leading: Icon(
-                all[i].radio ? Icons.radio_rounded : Icons.shuffle_rounded,
-                color: p.accent,
-              ),
-              title: Text(all[i].name,
-                  style: TextStyle(color: p.text, fontWeight: FontWeight.w600)),
-              subtitle: Text(
-                i < builtinCount ? 'Built-in' : 'Custom recipe',
-                style: TextStyle(color: p.subtext, fontSize: 12),
-              ),
-              trailing: i >= builtinCount
-                  ? IconButton(
-                      icon: Icon(Icons.delete_outline_rounded, color: p.muted),
-                      onPressed: () => ctrl.deleteCustomRecipe(all[i].name),
-                    )
-                  : Icon(Icons.play_arrow_rounded, color: p.accent),
-              onTap: () => ctrl.startRecipe(all[i]),
-            ),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            icon: Icon(Icons.add_rounded, color: p.accent),
+            label: const Text('New custom recipe'),
+            onPressed: () => _newRecipeSheet(context, p),
           ),
+        ),
+        const SizedBox(height: 16),
+        QariSurfaceGroup(
+          palette: p,
+          children: [
+            for (var i = 0; i < all.length; i++)
+              ListTile(
+                tileColor: ctrl.activeRecipe?.name == all[i].name
+                    ? p.accentSoft
+                    : null,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: (all[i].radio ? p.live : p.accent)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    all[i].radio ? Icons.radio_rounded : Icons.shuffle_rounded,
+                    color: all[i].radio ? p.live : p.accent,
+                    size: 19,
+                  ),
+                ),
+                title: Text(
+                  all[i].name,
+                  style: TextStyle(
+                    color: ctrl.activeRecipe?.name == all[i].name
+                        ? p.accent
+                        : p.text,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14.5,
+                  ),
+                ),
+                subtitle: Text(
+                  i < builtinCount ? 'Built-in recipe' : 'Custom recipe',
+                  style: TextStyle(color: p.subtext, fontSize: 12),
+                ),
+                trailing: i >= builtinCount
+                    ? IconButton(
+                        icon: Icon(Icons.delete_outline_rounded, color: p.muted),
+                        onPressed: () => ctrl.deleteCustomRecipe(all[i].name),
+                      )
+                    : Icon(Icons.play_arrow_rounded, color: p.accent),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  ctrl.startRecipe(all[i]);
+                },
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -288,7 +411,7 @@ class _LibraryTabState extends State<LibraryTab> {
         builder: (context, setState) => Padding(
           padding: EdgeInsets.fromLTRB(
             20,
-            20,
+            12,
             20,
             MediaQuery.of(context).viewInsets.bottom + 24,
           ),
@@ -296,17 +419,34 @@ class _LibraryTabState extends State<LibraryTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('New Random Recipe',
-                  style: TextStyle(
-                      color: p.text, fontSize: 17, fontWeight: FontWeight.w700)),
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: p.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'New random recipe',
+                style: TextStyle(
+                  color: p.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(hintText: 'Recipe name'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   ChoiceChip(
                     label: const Text('All Qaris'),
@@ -314,7 +454,7 @@ class _LibraryTabState extends State<LibraryTab> {
                     onSelected: (_) => setState(() => qarisMode = ''),
                   ),
                   ChoiceChip(
-                    label: const Text('Favorites Only'),
+                    label: const Text('Favorites only'),
                     selected: qarisMode == 'fav',
                     onSelected: (_) => setState(() => qarisMode = 'fav'),
                   ),
@@ -325,9 +465,10 @@ class _LibraryTabState extends State<LibraryTab> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final entry in [
                     (0, 'Any style'),
@@ -342,9 +483,10 @@ class _LibraryTabState extends State<LibraryTab> {
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final entry in [
                     (0, 'All 114'),
@@ -359,7 +501,7 @@ class _LibraryTabState extends State<LibraryTab> {
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -381,7 +523,7 @@ class _LibraryTabState extends State<LibraryTab> {
                     ));
                     Navigator.pop(context);
                   },
-                  child: const Text('Save Recipe'),
+                  child: const Text('Save recipe'),
                 ),
               ),
             ],
