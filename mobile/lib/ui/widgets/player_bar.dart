@@ -44,6 +44,16 @@ class MiniPlayerBar extends StatelessWidget {
     final accentColor = radio != null ? palette.live : palette.accent;
 
     return GestureDetector(
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v < -250) {
+          HapticFeedback.selectionClick();
+          ctrl.nextTrack();
+        } else if (v > 250) {
+          HapticFeedback.selectionClick();
+          ctrl.prevTrack();
+        }
+      },
       onTap: () {
         HapticFeedback.lightImpact();
         showModalBottomSheet<void>(
@@ -59,12 +69,22 @@ class MiniPlayerBar extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         decoration: BoxDecoration(
-          color: palette.surfaceAlt,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: accentColor.withValues(alpha: 0.28)),
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [
+              Color.alphaBlend(
+                accentColor.withValues(alpha: 0.16),
+                palette.surfaceAlt,
+              ),
+              palette.surfaceAlt,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: accentColor.withValues(alpha: 0.3)),
           boxShadow: [
             BoxShadow(
-              color: palette.bg.withValues(alpha: 0.55),
+              color: palette.bg.withValues(alpha: 0.6),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -234,58 +254,98 @@ class FullPlayerSheet extends StatelessWidget {
               controller: scroll,
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
               children: [
-                // Drag handle
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: palette.border.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Context badges
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
+                // Top Spotify-style bar (dismiss + context + favorite)
+                Row(
                   children: [
-                    if (radio != null)
-                      QariTag(
-                        label: 'Live radio',
-                        color: palette.live,
-                        icon: Icons.radio_rounded,
+                    IconButton(
+                      icon: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: palette.text,
+                        size: 28,
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text(
+                            ctrl.activeRecipe != null
+                                ? 'PLAYING FROM RANDOM'
+                                : (radio != null
+                                    ? 'LIVE QURAN RADIO'
+                                    : 'NOW PLAYING'),
+                            style: TextStyle(
+                              color: palette.subtext,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ctrl.activeRecipe?.name ??
+                                (radio != null
+                                    ? 'mp3quran.net'
+                                    : (mo != null
+                                        ? ctrl.moshafLabel(mo, short: true)
+                                        : 'Qari')),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.text,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (rec != null)
+                      IconButton(
+                        icon: Icon(
+                          ctrl.store.favorites.contains(rec.id)
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: ctrl.store.favorites.contains(rec.id)
+                              ? palette.favorite
+                              : palette.subtext,
+                        ),
+                        tooltip: 'Favorite Qari',
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          ctrl.toggleFavoriteQari(rec.id);
+                        },
                       )
-                    else if (mo != null)
-                      QariTag(
-                        label: ctrl.moshafLabel(mo, short: true),
-                        color: palette.accent2,
-                      ),
-                    if (ctrl.activeRecipe != null)
-                      QariTag(
-                        label: ctrl.activeRecipe!.name,
-                        color: palette.accent,
-                        icon: Icons.shuffle_rounded,
-                      ),
-                    if (isDownloaded)
-                      QariTag(
-                        label: 'Offline',
-                        color: palette.success,
-                        icon: Icons.offline_pin_rounded,
-                      ),
-                    if (ctrl.sleepUntil != null)
-                      QariTag(
-                        label:
-                            'Sleep ${ctrl.sleepUntil!.difference(DateTime.now()).inMinutes.clamp(0, 999)}m',
-                        color: palette.warn,
-                        icon: Icons.bedtime_rounded,
-                      ),
+                    else
+                      const SizedBox(width: 48),
                   ],
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 8),
+
+                // Status tags (offline / sleep)
+                if (isDownloaded || ctrl.sleepUntil != null) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (isDownloaded)
+                        QariTag(
+                          label: 'Offline',
+                          color: palette.success,
+                          icon: Icons.offline_pin_rounded,
+                        ),
+                      if (ctrl.sleepUntil != null)
+                        QariTag(
+                          label:
+                              'Sleep ${ctrl.sleepUntil!.difference(DateTime.now()).inMinutes.clamp(0, 999)}m',
+                          color: palette.warn,
+                          icon: Icons.bedtime_rounded,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // Centerpiece Mihrab Artwork
                 MihrabArtwork(
@@ -304,29 +364,56 @@ class FullPlayerSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
 
-                // Title & Qari
-                Text(
-                  radio != null
-                      ? radio.name
-                      : (surah?.name ?? 'Surah ${tr!.surah}'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.text,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
+                // Spotify-style Left-aligned Title & Qari + Quick Shuffle Reciter
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            radio != null
+                                ? radio.name
+                                : (surah?.name ?? 'Surah ${tr!.surah}'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.text,
+                              fontSize: 23,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            radio != null ? 'mp3quran.net' : (rec?.name ?? ''),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.subtext,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (tr != null)
+                      IconButton.filledTonal(
+                        style: IconButton.styleFrom(
+                          backgroundColor: palette.surface,
+                          foregroundColor: palette.accent,
+                        ),
+                        tooltip: 'Random Qari for this surah',
+                        icon: const Icon(Icons.shuffle_rounded, size: 20),
+                        onPressed: () {
+                          HapticFeedback.mediumImpact();
+                          ctrl.startRandomQariForSurah(tr.surah);
+                        },
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  radio != null ? 'mp3quran.net' : (rec?.name ?? ''),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: palette.subtext,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 18),
 
                 // Scrubber
                 if (radio == null) ...[
@@ -551,6 +638,12 @@ class FullPlayerSheet extends StatelessWidget {
                     ],
                   ),
                 ),
+
+                // Up Next Preloaded Queue
+                if (radio == null && ctrl.upcomingTracks.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _UpNextCard(ctrl: ctrl, palette: palette),
+                ],
 
                 // Hifz / Ayah Repeat card
                 if (radio == null) ...[
@@ -869,4 +962,121 @@ class _HifzCard extends StatelessWidget {
           ],
         ),
       );
+}
+
+class _UpNextCard extends StatelessWidget {
+  final QariAppController ctrl;
+  final QariPalette palette;
+
+  const _UpNextCard({required this.ctrl, required this.palette});
+
+  @override
+  Widget build(BuildContext context) {
+    final upcoming = ctrl.upcomingTracks;
+    final cat = ctrl.catalog;
+    if (upcoming.isEmpty || cat == null) return const SizedBox.shrink();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.borderSubtle),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.queue_music_rounded, color: palette.accent, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Up next',
+                    style: TextStyle(
+                      color: palette.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (ctrl.store.settings.preloadCount > 0)
+                    Text(
+                      'Preload ${ctrl.store.settings.preloadMb} MB',
+                      style: TextStyle(
+                        color: palette.subtext,
+                        fontSize: 11.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < upcoming.length; i++) ...[
+                if (i > 0)
+                  Divider(height: 1, thickness: 0.6, color: palette.borderSubtle),
+                Builder(builder: (_) {
+                  final tr = upcoming[i];
+                  final surahName = cat.surahName(tr.surah);
+                  final qariName = cat.reciter(tr.reciter)?.name ?? '';
+                  final ready = ctrl.isTrackPreloaded(tr);
+                  final loading = ctrl.isTrackPreloading(tr);
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: SurahNumberBadge(
+                      number: tr.surah,
+                      palette: palette,
+                      size: 32,
+                    ),
+                    title: Text(
+                      surahName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.text,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      qariName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: palette.subtext, fontSize: 11.5),
+                    ),
+                    trailing: ready
+                        ? Icon(Icons.bolt_rounded, color: palette.success, size: 18)
+                        : (loading
+                            ? SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: palette.accent,
+                                ),
+                              )
+                            : Icon(Icons.chevron_right_rounded,
+                                color: palette.muted, size: 18)),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      if (i == 0) {
+                        ctrl.nextTrack();
+                      } else {
+                        ctrl.playSurah(tr, fromStart: true);
+                      }
+                    },
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

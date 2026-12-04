@@ -325,6 +325,10 @@ class _QariDetailScreenState extends State<QariDetailScreen> {
         return Scaffold(
           appBar: AppBar(
             title: Text(widget.reciter.name),
+            backgroundColor: Color.alphaBlend(
+              p.accent.withValues(alpha: 0.14),
+              p.bg,
+            ),
             actions: [
               IconButton(
                 icon: Icon(
@@ -340,41 +344,107 @@ class _QariDetailScreenState extends State<QariDetailScreen> {
           ),
           body: Column(
             children: [
-              // Qari header summary strip
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-                child: Row(
+              // Spotify-style Artist header with Random Surah & Play buttons
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      p.accent.withValues(alpha: 0.14),
+                      p.bg,
+                    ],
+                  ),
+                ),
+                child: Column(
                   children: [
-                    QariAvatar(
-                      name: widget.reciter.name,
-                      palette: p,
-                      size: 48,
-                      highlight: true,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            ctrl.moshafLabel(_selectedMoshaf, short: true),
-                            style: TextStyle(
-                              color: p.accent,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                    Row(
+                      children: [
+                        QariAvatar(
+                          name: widget.reciter.name,
+                          palette: p,
+                          size: 56,
+                          highlight: true,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ctrl.moshafLabel(_selectedMoshaf, short: true),
+                                style: TextStyle(
+                                  color: p.accent,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${_selectedMoshaf.surahTotal} surahs available',
+                                style: TextStyle(
+                                  color: p.subtext,
+                                  fontSize: 12.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${_selectedMoshaf.surahTotal} surahs available',
-                            style: TextStyle(
-                              color: p.subtext,
-                              fontSize: 12.5,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.accent,
+                              foregroundColor: p.bg,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: const StadiumBorder(),
                             ),
+                            icon: const Icon(Icons.shuffle_rounded, size: 20),
+                            label: const Text(
+                              'Random Surah',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            onPressed: surahs.isEmpty
+                                ? null
+                                : () {
+                                    HapticFeedback.mediumImpact();
+                                    ctrl.startRandomSurahForQari(
+                                      widget.reciter,
+                                      moshaf: _selectedMoshaf,
+                                    );
+                                  },
+                          ),
+                        ),
+                        if (surahs.isNotEmpty) ...[
+                          const SizedBox(width: 10),
+                          IconButton.filledTonal(
+                            style: IconButton.styleFrom(
+                              backgroundColor: p.surfaceAlt,
+                              foregroundColor: p.text,
+                              fixedSize: const Size(46, 46),
+                            ),
+                            tooltip: 'Play from first surah',
+                            icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              ctrl.playSurah(Track(
+                                reciter: widget.reciter.id,
+                                moshaf: _selectedMoshaf.id,
+                                surah: surahs.first.id,
+                              ));
+                            },
                           ),
                         ],
-                      ),
+                      ],
                     ),
                   ],
                 ),

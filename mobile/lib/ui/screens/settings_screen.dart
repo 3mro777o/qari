@@ -89,6 +89,130 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 24),
+              QariSectionHeader(
+                title: 'Preload & buffer',
+                palette: p,
+                count: st.preloadCount == 0
+                    ? 'Off'
+                    : '${st.preloadCount} × ${st.preloadMb} MB',
+              ),
+              const SizedBox(height: 12),
+              QariSurfaceGroup(
+                palette: p,
+                children: [
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    title: Text(
+                      'Preload surahs ahead',
+                      style: TextStyle(color: p.text),
+                    ),
+                    subtitle: Text(
+                      'Ready upcoming surahs for instant Next',
+                      style: TextStyle(color: p.subtext, fontSize: 12),
+                    ),
+                    trailing: DropdownButton<int>(
+                      value: [0, 1, 2, 3, 5].contains(st.preloadCount)
+                          ? st.preloadCount
+                          : 2,
+                      dropdownColor: p.surfaceAlt,
+                      underline: const SizedBox.shrink(),
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('Off')),
+                        DropdownMenuItem(value: 1, child: Text('1 surah')),
+                        DropdownMenuItem(value: 2, child: Text('2 surahs')),
+                        DropdownMenuItem(value: 3, child: Text('3 surahs')),
+                        DropdownMenuItem(value: 5, child: Text('5 surahs')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          ctrl.updateSettings(st.copyWith(preloadCount: v));
+                        }
+                      },
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    title: Text(
+                      'Preload size per surah',
+                      style: TextStyle(color: p.text),
+                    ),
+                    subtitle: Text(
+                      'Initial chunk cached before switching',
+                      style: TextStyle(color: p.subtext, fontSize: 12),
+                    ),
+                    trailing: DropdownButton<int>(
+                      value: [1, 2, 3, 5, 10].contains(st.preloadMb)
+                          ? st.preloadMb
+                          : 3,
+                      dropdownColor: p.surfaceAlt,
+                      underline: const SizedBox.shrink(),
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 1, child: Text('1 MB')),
+                        DropdownMenuItem(value: 2, child: Text('2 MB')),
+                        DropdownMenuItem(value: 3, child: Text('3 MB')),
+                        DropdownMenuItem(value: 5, child: Text('5 MB')),
+                        DropdownMenuItem(value: 10, child: Text('10 MB')),
+                      ],
+                      onChanged: st.preloadCount == 0
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                ctrl.updateSettings(st.copyWith(preloadMb: v));
+                              }
+                            },
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    title: Text(
+                      'Playback buffer',
+                      style: TextStyle(color: p.text),
+                    ),
+                    subtitle: Text(
+                      'ExoPlayer forward buffer duration',
+                      style: TextStyle(color: p.subtext, fontSize: 12),
+                    ),
+                    trailing: DropdownButton<int>(
+                      value: [15, 30, 50, 90, 120].contains(st.bufferSec)
+                          ? st.bufferSec
+                          : 50,
+                      dropdownColor: p.surfaceAlt,
+                      underline: const SizedBox.shrink(),
+                      style: TextStyle(
+                        color: p.accent,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 15, child: Text('15s (Light)')),
+                        DropdownMenuItem(value: 30, child: Text('30s')),
+                        DropdownMenuItem(value: 50, child: Text('50s (Default)')),
+                        DropdownMenuItem(value: 90, child: Text('90s')),
+                        DropdownMenuItem(value: 120, child: Text('120s (Max)')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          ctrl.updateSettings(st.copyWith(bufferSec: v));
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
               QariSectionHeader(title: 'Catalog & display', palette: p),
               const SizedBox(height: 12),
               QariSurfaceGroup(

@@ -85,6 +85,21 @@ class HomeTab extends StatelessWidget {
             ],
           ),
           actions: [
+            IconButton(
+              style: IconButton.styleFrom(
+                backgroundColor: palette.surface,
+                side: BorderSide(color: palette.borderSubtle),
+              ),
+              icon: Icon(Icons.shuffle_rounded, color: palette.accent, size: 20),
+              tooltip: 'Quick shuffle',
+              onPressed: () {
+                HapticFeedback.mediumImpact();
+                if (ctrl.allRecipes.isNotEmpty) {
+                  ctrl.startRecipe(ctrl.allRecipes.first);
+                }
+              },
+            ),
+            const SizedBox(width: 4),
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: IconButton(
@@ -103,6 +118,12 @@ class HomeTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
+              // Spotify-style 2-column quick-access grid
+              if (!isEmptyHome) ...[
+                _quickGrid(context, recent, favQaris),
+                const SizedBox(height: 20),
+              ],
+
               // Hero card: most recent surah or welcome prompt
               if (recent.isNotEmpty) ...[
                 _heroContinueCard(context, recent.first),
@@ -112,59 +133,115 @@ class HomeTab extends StatelessWidget {
                 const SizedBox(height: 24),
               ],
 
-              // Quick Random Recipes strip
+              // Quick Random Mixes (Spotify-style cards)
               QariSectionHeader(
                 title: 'Quick play',
                 palette: palette,
               ),
               const SizedBox(height: 12),
               SizedBox(
-                height: 42,
+                height: 112,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: ctrl.allRecipes.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (_, i) {
                     final r = ctrl.allRecipes[i];
                     final active = ctrl.activeRecipe?.name == r.name;
+                    final tint = r.radio
+                        ? palette.live
+                        : (i.isEven ? palette.accent : palette.accent2);
                     return Material(
-                      color: active ? palette.accent : palette.surface,
-                      borderRadius: BorderRadius.circular(14),
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(16),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(16),
                         onTap: () {
                           HapticFeedback.lightImpact();
                           ctrl.startRecipe(r);
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          width: 138,
+                          padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: active
+                                  ? [
+                                      tint.withValues(alpha: 0.92),
+                                      tint.withValues(alpha: 0.68),
+                                    ]
+                                  : [
+                                      tint.withValues(alpha: 0.22),
+                                      palette.surface,
+                                    ],
+                            ),
                             border: Border.all(
                               color: active
-                                  ? palette.accent
-                                  : palette.borderSubtle,
+                                  ? tint
+                                  : tint.withValues(alpha: 0.25),
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Icon(
-                                r.radio
-                                    ? Icons.radio_rounded
-                                    : Icons.shuffle_rounded,
-                                size: 16,
-                                color: active ? palette.bg : palette.accent,
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                      color: active
+                                          ? palette.bg.withValues(alpha: 0.22)
+                                          : tint.withValues(alpha: 0.18),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      r.radio
+                                          ? Icons.radio_rounded
+                                          : Icons.shuffle_rounded,
+                                      size: 17,
+                                      color: active ? palette.bg : tint,
+                                    ),
+                                  ),
+                                  if (active)
+                                    Icon(
+                                      Icons.graphic_eq_rounded,
+                                      size: 18,
+                                      color: palette.bg,
+                                    ),
+                                ],
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                r.name,
-                                style: TextStyle(
-                                  color: active ? palette.bg : palette.text,
-                                  fontSize: 13,
-                                  fontWeight:
-                                      active ? FontWeight.w700 : FontWeight.w500,
-                                ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    r.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: active ? palette.bg : palette.text,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    r.radio ? 'Live stream' : 'Random mix',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: active
+                                          ? palette.bg.withValues(alpha: 0.8)
+                                          : palette.subtext,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -192,7 +269,7 @@ class HomeTab extends StatelessWidget {
                 ),
               ],
 
-              // Favorite Qaris (horizontal avatars for fast scanning)
+              // Favorite Qaris (Spotify-style circular artist cards)
               if (favQaris.isNotEmpty) ...[
                 const SizedBox(height: 28),
                 QariSectionHeader(
@@ -202,34 +279,27 @@ class HomeTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 108,
+                  height: 112,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: favQaris.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    separatorBuilder: (_, _) => const SizedBox(width: 14),
                     itemBuilder: (_, i) {
                       final r = favQaris[i];
+                      final isPlaying = ctrl.currentTrack?.reciter == r.id;
                       return InkWell(
                         borderRadius: BorderRadius.circular(16),
                         onTap: () => _openQari(context, r),
-                        child: Container(
-                          width: 96,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: palette.borderSubtle),
-                          ),
+                        child: SizedBox(
+                          width: 82,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               QariAvatar(
                                 name: r.name,
                                 palette: palette,
-                                size: 46,
+                                size: 64,
+                                highlight: isPlaying,
                               ),
                               const SizedBox(height: 8),
                               Text(
@@ -238,7 +308,7 @@ class HomeTab extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: palette.text,
+                                  color: isPlaying ? palette.accent : palette.text,
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
                                   height: 1.2,
@@ -368,6 +438,144 @@ class HomeTab extends StatelessWidget {
       ],
     );
   }
+
+  Widget _quickGrid(
+    BuildContext context,
+    List<TrackProgress> recent,
+    List<ReciterEntry> favQaris,
+  ) {
+    final cat = ctrl.catalog!;
+    final tiles = <Widget>[];
+
+    // Up to 2 recent surahs
+    for (final p in recent.take(2)) {
+      final surahName = cat.surahName(p.track.surah);
+      tiles.add(_quickTile(
+        leading: SurahNumberBadge(
+          number: p.track.surah,
+          palette: palette,
+          active: ctrl.currentTrack == p.track,
+          size: 34,
+        ),
+        label: surahName,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          ctrl.playSurah(p.track);
+        },
+      ));
+    }
+
+    // Up to 2 favorite Qaris
+    for (final r in favQaris.take(2)) {
+      tiles.add(_quickTile(
+        leading: QariAvatar(name: r.name, palette: palette, size: 34),
+        label: r.name,
+        onTap: () => _openQari(context, r),
+      ));
+    }
+
+    // Fill up to 4 tiles with Daily Surahs / Anything shuffle
+    if (tiles.length < 4 && ctrl.allRecipes.length >= 4) {
+      final daily = ctrl.allRecipes[3];
+      tiles.add(_quickTile(
+        leading: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: palette.accentSoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(Icons.shuffle_rounded, color: palette.accent, size: 18),
+        ),
+        label: daily.name,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          ctrl.startRecipe(daily);
+        },
+      ));
+    }
+    if (tiles.length < 4 && ctrl.allRecipes.isNotEmpty) {
+      final any = ctrl.allRecipes.first;
+      tiles.add(_quickTile(
+        leading: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: palette.accent2.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(Icons.auto_awesome_rounded, color: palette.accent2, size: 18),
+        ),
+        label: any.name,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          ctrl.startRecipe(any);
+        },
+      ));
+    }
+
+    if (tiles.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        for (var i = 0; i < tiles.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: tiles[i]),
+              const SizedBox(width: 8),
+              Expanded(
+                child: i + 1 < tiles.length
+                    ? tiles[i + 1]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _quickTile({
+    required Widget leading,
+    required String label,
+    required VoidCallback onTap,
+  }) =>
+      Material(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: palette.borderSubtle),
+            ),
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.text,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Widget _heroContinueCard(BuildContext context, TrackProgress p) {
     final cat = ctrl.catalog!;

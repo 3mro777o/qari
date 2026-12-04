@@ -403,6 +403,9 @@ class AppSettings {
   final double speed;
   final String lang;
   final bool arabic;
+  final int preloadCount; // upcoming surahs to preload (0..5)
+  final int preloadMb; // MB to preload per upcoming surah (1..10)
+  final int bufferSec; // playback forward buffer duration in seconds
 
   const AppSettings({
     this.showAll = false,
@@ -415,6 +418,9 @@ class AppSettings {
     this.speed = 1.0,
     this.lang = 'eng',
     this.arabic = false,
+    this.preloadCount = 2,
+    this.preloadMb = 3,
+    this.bufferSec = 50,
   });
 
   AppSettings copyWith({
@@ -428,6 +434,9 @@ class AppSettings {
     double? speed,
     String? lang,
     bool? arabic,
+    int? preloadCount,
+    int? preloadMb,
+    int? bufferSec,
   }) =>
       AppSettings(
         showAll: showAll ?? this.showAll,
@@ -440,6 +449,9 @@ class AppSettings {
         speed: speed ?? this.speed,
         lang: lang ?? this.lang,
         arabic: arabic ?? this.arabic,
+        preloadCount: preloadCount ?? this.preloadCount,
+        preloadMb: preloadMb ?? this.preloadMb,
+        bufferSec: bufferSec ?? this.bufferSec,
       );
 
   Map<String, dynamic> toJson() => {
@@ -453,11 +465,17 @@ class AppSettings {
         'speed': speed,
         'lang': lang,
         'arabic': arabic,
+        'preload_count': preloadCount,
+        'preload_mb': preloadMb,
+        'buffer_sec': bufferSec,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic>? j) {
     if (j == null) return const AppSettings();
     final spd = (j['speed'] as num?)?.toDouble() ?? 1.0;
+    final pc = (j['preload_count'] as num?)?.toInt() ?? 2;
+    final pm = (j['preload_mb'] as num?)?.toInt() ?? 3;
+    final bs = (j['buffer_sec'] as num?)?.toInt() ?? 50;
     return AppSettings(
       showAll: (j['show_all'] as bool?) ?? false,
       sort: (j['sort'] as String?) ?? 'popular',
@@ -469,6 +487,9 @@ class AppSettings {
       speed: spd > 0 ? spd : 1.0,
       lang: ((j['lang'] as String?) ?? '').isEmpty ? 'eng' : j['lang'] as String,
       arabic: (j['arabic'] as bool?) ?? false,
+      preloadCount: pc.clamp(0, 5),
+      preloadMb: pm.clamp(1, 10),
+      bufferSec: bs.clamp(15, 120),
     );
   }
 }

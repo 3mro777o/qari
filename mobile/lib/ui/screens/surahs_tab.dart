@@ -182,50 +182,118 @@ class _SurahQarisScreenState extends State<SurahQarisScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.surah.name),
+        backgroundColor: Color.alphaBlend(
+          p.accent.withValues(alpha: 0.14),
+          p.bg,
+        ),
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-            child: Row(
+          // Spotify-inspired Surah header with prominent Random Qari button
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  p.accent.withValues(alpha: 0.14),
+                  p.bg,
+                ],
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SurahNumberBadge(
-                  number: widget.surah.id,
-                  palette: p,
-                  active: true,
-                  size: 44,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (widget.surah.arabic.isNotEmpty)
-                        Text(
-                          widget.surah.arabic,
-                          textDirection: TextDirection.rtl,
-                          style: TextStyle(
-                            color: p.accent,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
+                Row(
+                  children: [
+                    SurahNumberBadge(
+                      number: widget.surah.id,
+                      palette: p,
+                      active: true,
+                      size: 52,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (widget.surah.arabic.isNotEmpty)
+                            Text(
+                              widget.surah.arabic,
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(
+                                color: p.accent,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          Text(
+                            '${widget.surah.revelation}${widget.surah.pagesLabel.isNotEmpty ? ' · ${widget.surah.pagesLabel}' : ''} · ${picks.length} Qaris',
+                            style: TextStyle(
+                              color: p.subtext,
+                              fontSize: 12.5,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: p.accent,
+                          foregroundColor: p.bg,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: const StadiumBorder(),
                         ),
-                      Text(
-                        '${widget.surah.revelation}${widget.surah.pagesLabel.isNotEmpty ? ' · ${widget.surah.pagesLabel}' : ''} · ${picks.length} Qaris',
-                        style: TextStyle(
-                          color: p.subtext,
-                          fontSize: 12.5,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                        icon: const Icon(Icons.shuffle_rounded, size: 20),
+                        label: const Text(
+                          'Random Qari',
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
+                        onPressed: picks.isEmpty
+                            ? null
+                            : () {
+                                HapticFeedback.mediumImpact();
+                                ctrl.startRandomQariForSurah(widget.surah.id);
+                              },
+                      ),
+                    ),
+                    if (picks.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      IconButton.filledTonal(
+                        style: IconButton.styleFrom(
+                          backgroundColor: p.surfaceAlt,
+                          foregroundColor: p.text,
+                          fixedSize: const Size(46, 46),
+                        ),
+                        tooltip: 'Play top Qari',
+                        icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          final first = picks.first;
+                          ctrl.playSurah(Track(
+                            reciter: first.reciter.id,
+                            moshaf: first.moshaf.id,
+                            surah: widget.surah.id,
+                          ));
+                        },
                       ),
                     ],
-                  ),
+                  ],
                 ),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
             child: QariSearchField(
               controller: _search,
               hintText: 'Filter Qaris for this surah...',

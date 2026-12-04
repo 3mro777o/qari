@@ -192,10 +192,26 @@ void main() {
       expect(find.text('Mishary Rashid Alafasy'), findsWidgets);
       await _maybeSaveShot(tester, '02_qaris');
 
+      // Open Qari detail and verify Random Surah button at top
+      await tester.tap(find.text('Mishary Rashid Alafasy').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Random Surah'), findsOneWidget);
+      await _maybeSaveShot(tester, '02b_qari_detail');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Surahs'));
       await tester.pumpAndSettle();
       expect(find.text('Al-Kahf'), findsWidgets);
       await _maybeSaveShot(tester, '03_surahs');
+
+      // Open Surah Qaris and verify Random Qari button at top
+      await tester.tap(find.text('Al-Kahf').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Random Qari'), findsOneWidget);
+      await _maybeSaveShot(tester, '03b_surah_qaris');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Radio'));
       await tester.pumpAndSettle();
@@ -211,14 +227,30 @@ void main() {
 
       await tester.tap(find.text('Random'));
       await tester.pumpAndSettle();
+      expect(find.text('Random Qari for a Surah'), findsOneWidget);
       expect(find.text('New custom recipe'), findsOneWidget);
 
       // Open FullPlayerSheet from MiniPlayerBar
       await tester.tap(find.byType(MiniPlayerBar));
       await tester.pumpAndSettle();
       expect(find.byType(FullPlayerSheet), findsOneWidget);
-      expect(find.text('Hifz · Ayah repeat'), findsOneWidget);
       await _maybeSaveShot(tester, '04_player');
+      final playerScroll = find.descendant(
+        of: find.byType(FullPlayerSheet),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Up next'),
+        200,
+        scrollable: playerScroll,
+      );
+      expect(find.text('Up next'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Hifz · Ayah repeat'),
+        200,
+        scrollable: playerScroll,
+      );
+      expect(find.text('Hifz · Ayah repeat'), findsOneWidget);
 
       // Close sheet and open Settings
       Navigator.of(tester.element(find.byType(FullPlayerSheet))).pop();
@@ -228,6 +260,9 @@ void main() {
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Preload & buffer'), 250);
+      expect(find.text('Preload & buffer'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Madinah'), -250);
 
       // Live theme switch works
       await tester.tap(find.text('Madinah'));

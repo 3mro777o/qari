@@ -12,6 +12,7 @@ import 'api.dart';
 import 'downloads.dart';
 import 'models.dart';
 import 'norm.dart';
+import 'preloader.dart';
 import 'store.dart';
 
 class RiwayaOption {
@@ -33,8 +34,28 @@ class QariAppController extends ChangeNotifier {
   late final QariApi api;
   late final QariStore store;
   late final DownloadManager downloads;
+  TrackPreloader? preloader;
   AudioPlayer? _player;
-  AudioPlayer get player => _player ??= AudioPlayer();
+  AudioPlayer get player => _player ??= _createAudioPlayer();
+
+  AudioPlayer _createAudioPlayer() {
+    final bufSec = store.settings.bufferSec.clamp(15, 120);
+    final minSec = math.min(15, bufSec ~/ 2).clamp(5, bufSec);
+    return AudioPlayer(
+      audioLoadConfiguration: AudioLoadConfiguration(
+        androidLoadControl: AndroidLoadControl(
+          minBufferDuration: Duration(seconds: minSec),
+          maxBufferDuration: Duration(seconds: bufSec),
+          bufferForPlaybackDuration: const Duration(milliseconds: 1200),
+          bufferForPlaybackAfterRebufferDuration:
+              const Duration(milliseconds: 2500),
+        ),
+        darwinLoadControl: DarwinLoadControl(
+          preferredForwardBufferDuration: Duration(seconds: bufSec),
+        ),
+      ),
+    );
+  }
 
   Catalog? catalog;
   List<LanguageOption> availableLanguages = const [];
@@ -86,6 +107,8 @@ class QariAppController extends ChangeNotifier {
     store = QariStore(File('${docs.path}/state.json'));
     downloads = DownloadManager(Directory('${docs.path}/downloads'));
     downloads.addListener(notifyListeners);
+    preloader = TrackPreloader(Directory('${cache.path}/qari_preload'));
+    preloader!.addListener(notifyListeners);
 
     await store.load();
     await downloads.scan();
@@ -389,7 +412,12 @@ class QariAppController extends ChangeNotifier {
     notifyListeners();
 
     final local = downloads.localPath(track);
-    final uri = local != null ? Uri.file(local) : Uri.parse(mo.surahUrl(track.surah));
+    final remoteUrl = mo.surahUrl(track.surah);
+    final uri = local != null
+        ? Uri.file(local)
+        : (preloader != null
+            ? await preloader!.resolveUri(track, remoteUrl)
+            : Uri.parse(remoteUrl));
     final surahName = cat.surahName(track.surah);
 
     final saved = store.progress[track.key];
@@ -420,6 +448,7 @@ class QariAppController extends ChangeNotifier {
       unawaited(store.save());
       unawaited(player.play());
       unawaited(_prefetchTimings(track, mo));
+      _schedulePreloads();
     } catch (e) {
       flash('Playback error: $e');
     }
@@ -740,32 +769,131 @@ class QariAppController extends ChangeNotifier {
     await shuffleNext();
   }
 
+  /// Starts a random session locked to a single surah (only the reciter changes).
+  Future<void> startRandomQariForSurah(int surahId) async {
+    final name = catalog?.surahName(surahId) ?? 'Surah $surahId';
+    await startRecipe(
+      Recipe(
+        name: '$name · Random Qari',
+        surahs: [surahId],
+      ),
+    );
+  }
+
+  /// Starts a random session locked to a single Qari (only the surah changes).
+  Future<void> startRandomSurahForQari(ReciterEntry reciter, {Moshaf? moshaf}) async {
+    await startRecipe(
+      Recipe(
+        name: '${reciter.name} · Random',
+        qaris: 'set',
+        reciters: [reciter.id],
+        riwayat: moshaf != null && moshaf.rewayaId > 0 ? [moshaf.rewayaId] : const [],
+        styles: moshaf != null && (moshaf.moshafType % 10) > 0
+            ? [moshaf.moshafType % 10]
+            : const [],
+      ),
+    );
+  }
+
+  /// Ensures at least [lookahead] entries exist ahead of [_shuffleIndex].
+  void _fillShuffleQueue() {
+    final r = activeRecipe;
+    if (r == null) return;
+    final lookahead = math.max(1, store.settings.preloadCount);
+    final targetLen = (_shuffleIndex < 0 ? 0 : _shuffleIndex + 1) + lookahead;
+    if (_shuffleHistory.length >= targetLen) return;
+
+    final pool = _recipePool(r);
+    if (pool.isEmpty) return;
+
+    String key(HistoryEntry e) => '${e.radio}/${e.track.reciter}/${e.track.surah}';
+    while (_shuffleHistory.length < targetLen) {
+      var fresh = pool.where((e) => !_shuffleSeen.contains(key(e))).toList();
+      if (fresh.isEmpty) {
+        _shuffleSeen.clear();
+        fresh = pool;
+      }
+      final pick = fresh[_rng.nextInt(fresh.length)];
+      _shuffleSeen.add(key(pick));
+      _shuffleHistory.add(pick);
+    }
+  }
+
+  /// Upcoming tracks in the current playback session (random queue or sequential).
+  List<Track> get upcomingTracks {
+    final limit = math.max(1, store.settings.preloadCount);
+    if (activeRecipe != null) {
+      if (activeRecipe!.radio) return const [];
+      _fillShuffleQueue();
+      final out = <Track>[];
+      for (var i = _shuffleIndex + 1;
+          i < _shuffleHistory.length && out.length < limit;
+          i++) {
+        final e = _shuffleHistory[i];
+        if (!e.isRadio && e.track.isValid) out.add(e.track);
+      }
+      return out;
+    }
+    final tr = currentTrack;
+    final cat = catalog;
+    if (tr == null || cat == null || store.settings.repeat != 'next') {
+      return const [];
+    }
+    final mo = findMoshaf(cat.reciter(tr.reciter), tr.moshaf);
+    if (mo == null) return const [];
+    final ids = mo.sortedSurahs;
+    final idx = ids.indexOf(tr.surah);
+    if (idx < 0) return const [];
+    final out = <Track>[];
+    for (var i = idx + 1; i < ids.length && out.length < limit; i++) {
+      out.add(Track(reciter: tr.reciter, moshaf: tr.moshaf, surah: ids[i]));
+    }
+    return out;
+  }
+
+  bool isTrackPreloaded(Track track) =>
+      downloads.isDownloaded(track) || (preloader?.isReady(track) ?? false);
+
+  bool isTrackPreloading(Track track) => preloader?.isLoading(track) ?? false;
+
+  void _schedulePreloads() {
+    final pre = preloader;
+    final cat = catalog;
+    if (pre == null || cat == null) return;
+    final count = store.settings.preloadCount;
+    if (count <= 0) {
+      unawaited(pre.clearAll());
+      return;
+    }
+    final nextList = upcomingTracks.take(count).toList();
+    final targets = <(Track, String)>[];
+    for (final tr in nextList) {
+      if (downloads.isDownloaded(tr)) continue;
+      final mo = findMoshaf(cat.reciter(tr.reciter), tr.moshaf);
+      if (mo == null) continue;
+      targets.add((tr, mo.surahUrl(tr.surah)));
+    }
+    final maxBytes = store.settings.preloadMb * 1024 * 1024;
+    unawaited(pre.preloadQueue(
+      targets,
+      maxBytes: maxBytes,
+      keepCurrent: currentTrack,
+    ));
+  }
+
   Future<void> shuffleNext() async {
     final r = activeRecipe;
     if (r == null) return;
-    if (_shuffleIndex + 1 < _shuffleHistory.length) {
-      _shuffleIndex++;
-      await _playHistoryEntry(_shuffleHistory[_shuffleIndex], fromStart: false);
-      return;
-    }
-    final pool = _recipePool(r);
-    if (pool.isEmpty) {
+    _fillShuffleQueue();
+    if (_shuffleIndex + 1 >= _shuffleHistory.length) {
       activeRecipe = null;
       flash('No matches for "${r.name}"');
       notifyListeners();
       return;
     }
-    String key(HistoryEntry e) => '${e.radio}/${e.track.reciter}/${e.track.surah}';
-    var fresh = pool.where((e) => !_shuffleSeen.contains(key(e))).toList();
-    if (fresh.isEmpty) {
-      _shuffleSeen.clear();
-      fresh = pool;
-    }
-    final pick = fresh[_rng.nextInt(fresh.length)];
-    _shuffleSeen.add(key(pick));
-    _shuffleHistory.add(pick);
-    _shuffleIndex = _shuffleHistory.length - 1;
-    await _playHistoryEntry(pick, fromStart: true);
+    _shuffleIndex++;
+    _fillShuffleQueue();
+    await _playHistoryEntry(_shuffleHistory[_shuffleIndex], fromStart: true);
   }
 
   Future<void> shufflePrev() async {
@@ -830,10 +958,19 @@ class QariAppController extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings next, {bool reload = false}) async {
     final speedChanged = next.speed != store.settings.speed;
+    final preloadChanged = next.preloadCount != store.settings.preloadCount ||
+        next.preloadMb != store.settings.preloadMb;
+    final bufferChanged = next.bufferSec != store.settings.bufferSec;
     store.settings = next;
     unawaited(store.save());
     if (speedChanged) {
       await player.setSpeed(next.speed);
+    }
+    if (preloadChanged) {
+      _schedulePreloads();
+    }
+    if (bufferChanged) {
+      flash('Buffer size (${next.bufferSec}s) will apply on next app launch');
     }
     notifyListeners();
     if (reload) {
@@ -867,6 +1004,8 @@ class QariAppController extends ChangeNotifier {
       s.cancel();
     }
     downloads.removeListener(notifyListeners);
+    preloader?.removeListener(notifyListeners);
+    preloader?.dispose();
     _player?.dispose();
     super.dispose();
   }

@@ -330,6 +330,59 @@ class _LibraryTabState extends State<LibraryTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
       children: [
+        // Quick action: lock one surah and shuffle Qaris
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                p.accent.withValues(alpha: 0.22),
+                p.surface,
+              ],
+            ),
+            border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              leading: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(Icons.shuffle_rounded, color: p.bg, size: 22),
+              ),
+              title: Text(
+                'Random Qari for a Surah',
+                style: TextStyle(
+                  color: p.text,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+              subtitle: Text(
+                'Pick one surah — only the reciter changes on Next',
+                style: TextStyle(color: p.subtext, fontSize: 12),
+              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: p.accent),
+              onTap: () => _pickSurahForRandomQari(context, p),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
@@ -396,12 +449,110 @@ class _LibraryTabState extends State<LibraryTab> {
     );
   }
 
+  void _pickSurahForRandomQari(BuildContext context, QariPalette p) {
+    final search = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => StatefulBuilder(
+        builder: (context, setModalState) {
+          final surahs = widget.ctrl.filteredSurahs(search.text);
+          return DraggableScrollableSheet(
+            initialChildSize: 0.72,
+            minChildSize: 0.45,
+            maxChildSize: 0.92,
+            expand: false,
+            builder: (context, scroll) => Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: p.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Pick a Surah · Random Qari',
+                  style: TextStyle(
+                    color: p.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: QariSearchField(
+                    controller: search,
+                    hintText: 'Search surah (Al-Kahf, الكهف, 18)...',
+                    onChanged: () => setModalState(() {}),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    controller: scroll,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                    itemCount: surahs.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      thickness: 0.6,
+                      indent: 64,
+                      endIndent: 16,
+                      color: p.borderSubtle,
+                    ),
+                    itemBuilder: (_, i) {
+                      final s = surahs[i];
+                      return ListTile(
+                        leading: SurahNumberBadge(
+                          number: s.id,
+                          palette: p,
+                          size: 36,
+                        ),
+                        title: Text(
+                          s.name,
+                          style: TextStyle(
+                            color: p.text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: s.arabic.isNotEmpty
+                            ? Text(
+                                s.arabic,
+                                textDirection: TextDirection.rtl,
+                                style: TextStyle(color: p.accent2, fontSize: 13),
+                              )
+                            : null,
+                        trailing: Icon(Icons.shuffle_rounded, color: p.accent, size: 20),
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          Navigator.pop(context);
+                          widget.ctrl.startRandomQariForSurah(s.id);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ).whenComplete(search.dispose);
+  }
+
   void _newRecipeSheet(BuildContext context, QariPalette p) {
     final nameCtrl = TextEditingController();
     var qarisMode = ''; // "", "fav"
     var knownOnly = true;
     var style = 0; // 0 any, 1 murattal, 2 mujawwad, 3 teaching
-    var surahSet = 0; // 0 all, 1 juz amma, 2 juz 29-30, 3 daily
+    var surahSet = 0; // 0 all, 1 juz amma, 2 juz 29-30, 3 daily, 4 single surah
+    var singleSurah = 18; // Al-Kahf default when surahSet == 4
 
     showModalBottomSheet<void>(
       context: context,
@@ -493,6 +644,7 @@ class _LibraryTabState extends State<LibraryTab> {
                     (1, 'Juz Amma'),
                     (2, 'Juz 29–30'),
                     (3, 'Daily'),
+                    (4, 'One surah'),
                   ])
                     ChoiceChip(
                       label: Text(entry.$2),
@@ -501,6 +653,27 @@ class _LibraryTabState extends State<LibraryTab> {
                     ),
                 ],
               ),
+              if (surahSet == 4) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int>(
+                  initialValue: singleSurah,
+                  dropdownColor: p.surfaceAlt,
+                  decoration: const InputDecoration(
+                    labelText: 'Surah (changes Qari only)',
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final s in widget.ctrl.catalog?.surahs ?? const <SurahEntry>[])
+                      DropdownMenuItem(
+                        value: s.id,
+                        child: Text('${s.id}. ${s.name}'),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => singleSurah = v);
+                  },
+                ),
+              ],
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
@@ -512,6 +685,7 @@ class _LibraryTabState extends State<LibraryTab> {
                       1 => [for (var i = 78; i <= 114; i++) i],
                       2 => [for (var i = 67; i <= 114; i++) i],
                       3 => dailySurahs,
+                      4 => [singleSurah],
                       _ => const <int>[],
                     };
                     widget.ctrl.addCustomRecipe(Recipe(
